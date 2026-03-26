@@ -1,0 +1,16 @@
+﻿using DDDHibernate.Models.Entities;
+
+public class EntityBaseMap : NHClassMap<EntityBase>
+{
+    public EntityBaseMap()
+    {
+        UseUnionSubclassForInheritanceMapping();
+
+        Id(item => item.Id)
+            .Not.Nullable()
+            .Default("gen_random_uuid()")
+            .GeneratedBy.Guid();
+
+        Map(x => x.TimeStamp);
+    }
+}
