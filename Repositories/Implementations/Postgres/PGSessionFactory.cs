@@ -32,18 +32,22 @@ namespace DDDHibernate.Repositories.Implementations.Postgres
 
         private ISessionFactory CreateSessionFactory()
         {
+            PostgreSQLConfiguration postgreSQLConfiguration = PostgreSQLConfiguration.Standard
+                .ConnectionString(c =>
+                    c.Host(_options.Host)
+                    .Port(_options.Port)
+                    .Database(_options.Database)
+                    .Username(_options.Username)
+                    .Password(_options.Password));
+            if (_options.ShowSQL)
+                postgreSQLConfiguration.ShowSql();
+            if (_options.FormatSQL)
+                postgreSQLConfiguration.FormatSql();
+
             var db = Fluently
                 .Configure()
                     .Database(
-                        PostgreSQLConfiguration.Standard
-                        .ConnectionString(c =>
-                            c.Host(_options.Host)
-                            .Port(_options.Port)
-                            .Database(_options.Database)
-                            .Username(_options.Username)
-                            .Password(_options.Password))
-                        .ShowSql()
-                        .FormatSql()
+                        postgreSQLConfiguration
                         .Dialect<PostgreSQL82Dialect>());
 
             var mappings = typeof(INHMap).GetImplementations();
