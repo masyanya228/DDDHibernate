@@ -5,13 +5,19 @@ using System.ComponentModel.DataAnnotations;
 
 namespace DDDHibernate.Models.Entities
 {
-    public class Account : EntityBase, IDeletableEntity
+    public class Account : EntityBase, IDeletableEntity, IAuditableEntity
     {
         [TitleDescribe("Логин", "")]
         public virtual string Login { get; set; }
 
         [TitleDescribe("Пароль", "")]
         public virtual string Secret { get; set; }
+
+        // Навигация через промежуточную сущность
+        public virtual IList<AccountRole> AccountRoles { get; set; } = new List<AccountRole>();
+
+        // Удобный хелпер чтобы не лезть в AccountRoles напрямую
+        public virtual IEnumerable<Role> Roles => AccountRoles.Select(x => x.Role);
 
         [TitleDescribe("Фамилия", "")]
         [RegularExpression(@"^([а-яА-Яё-]{2,24})$", ErrorMessage = "Фамилия может состоять только из русский букв")]
@@ -56,6 +62,9 @@ namespace DDDHibernate.Models.Entities
         public virtual string TGChatId { get; set; }
         public virtual DateTime DeletedStamp { get; set; }
         public virtual bool IsDeleted { get; set; }
+        public virtual DateTime? UpdatedAt { get; set; }
+        public virtual Account CreatedBy { get; set; }
+        public virtual Account UpdatedBy { get; set; }
 
         public virtual void SetPass(string rawPass)
         {

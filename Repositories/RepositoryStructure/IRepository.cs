@@ -1,12 +1,14 @@
-﻿namespace DDDHibernate.Repositories.RepositoryStructure
+﻿using DDDHibernate.DomainServices.DomainStructure;
+
+namespace DDDHibernate.Repositories.RepositoryStructure
 {
     public interface IRepository<T>
     {
-        T Get(Guid id);
+        Task<T> GetAsync(Guid id, CancellationToken ct = default);
         IQueryable<T> GetAll();
-        T Insert(T entity);
-        T Update(T entity);
-        bool Delete(Guid id);
-        bool Delete(T entity);
+        IQueryable<T> GetAll(ISpecification<T> spec);
+        Task<T> InsertAsync(T entity, CancellationToken ct = default);
+        Task<T> UpdateAsync(T entity, CancellationToken ct = default);
+        Task<bool> DeleteAsync(T entity, CancellationToken ct = default);
     }
 }

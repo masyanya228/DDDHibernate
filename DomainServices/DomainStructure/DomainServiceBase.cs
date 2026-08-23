@@ -1,73 +1,103 @@
-﻿using DDDHibernate.DI;
-using DDDHibernate.Models.Entities;
+﻿using DDDHibernate.Models.Entities;
 using DDDHibernate.Repositories.RepositoryStructure;
-using DDDHibernate.Xtensions;
 
 namespace DDDHibernate.DomainServices.DomainStructure
 {
-    public abstract class DomainServiceBase<T> : IDomainService<T> where T : IEntityBase
+    public class DomainServiceBase<T> : IDomainService<T> where T : IEntityBase
     {
         public virtual IRepository<T> Repository { get; set; }
 
-        protected DomainServiceBase()
+        public DomainServiceBase(IRepository<T> repository)
         {
-            Repository = Container.GetRepository<T>();
-            //DInject();
+            Repository = repository;
         }
+
+        protected virtual void OnBeforeGet(Guid id) { }
+        protected virtual void OnAfterGet(T entity) { }
+
+        protected virtual IQueryable<T> OnBeforeGetAll(IQueryable<T> query) => query;
+        protected virtual void OnAfterGetAll(IList<T> result) { }
+
+        protected virtual void OnBeforeSave(T entity) { }
+        protected virtual void OnAfterSave(T entity) { }
+
+        protected virtual void OnBeforeDelete(T entity) { }
+        protected virtual void OnAfterDelete(T entity) { }
 
         public virtual IQueryable<T> GetAll()
         {
-            return Repository.GetAll();
+            var query = OnBeforeGetAll(Repository.GetAll());
+
+            return new InterceptableQueryable<T>(
+                query,
+                onBefore: _ => { },
+                onAfter: OnAfterGetAll
+            );
         }
 
-        public virtual T Get(Guid id)
+        public virtual IQueryable<T> GetAll(ISpecification<T> spec)
         {
-            return Repository.Get(id);
+            var query = OnBeforeGetAll(Repository.GetAll(spec));
+
+            return new InterceptableQueryable<T>(
+                query,
+                onBefore: _ => { },
+                onAfter: OnAfterGetAll
+            );
         }
 
-        public virtual T Save(T entity)
+        public virtual async Task<Result<T>> GetAsync(Guid id, CancellationToken ct = default)
         {
-            return entity.Id != Guid.Empty
-                ? Repository.Update(entity)
-                : Repository.Insert(entity);
+            OnBeforeGet(id);
+            var entity = await Repository.GetAsync(id, ct);
+            var result = entity is null
+                ? Result<T>.NotFound()
+                : Result<T>.Ok(entity);
+            if (result.IsSuccess)
+                OnAfterGet(result.Value);
+            return result;
         }
 
-        public virtual T CascadeSave(T entity)
+        public virtual async Task<Result<T>> SaveAsync(T entity, CancellationToken ct = default)
         {
-            foreach (var item in entity.GetType().GetProperties())
+            OnBeforeSave(entity);
+            try
             {
-                if (item.PropertyType.IsImplementationOfClass(typeof(IEntityBase)))
-                {
-                    object value = item.GetValue(entity);
-                    if (value == null)
-                    {
-                        continue;
-                    }
-
-                    var subDomain = Container.GetDomainService(item.PropertyType);
-                    subDomain.InvokeMethod("Save", new object[] { value });
-                }
+                var saved = entity.Id != Guid.Empty
+                    ? await Repository.UpdateAsync(entity, ct)
+                    : await Repository.InsertAsync(entity, ct);
+                OnAfterSave(saved);
+                return Result<T>.Ok(saved);
             }
-            return Save(entity);
+            catch (Exception ex)
+            {
+                return Result<T>.Fail(ex.Message);
+            }
         }
 
-        public virtual bool Delete(T entity)
+        public virtual async Task<Result<bool>> DeleteAsync(T entity, CancellationToken ct = default)
         {
-            return Repository.Delete(entity);
+            OnBeforeDelete(entity);
+            try
+            {
+                var success = await Repository.DeleteAsync(entity, ct);
+                OnAfterDelete(entity);
+                return Result<bool>.Ok(success);
+            }
+            catch (Exception ex)
+            {
+                return Result<bool>.Fail(ex.Message);
+            }
         }
 
-        public virtual bool Delete(Guid id)
+        public virtual async Task<Result<bool>> DeleteAsync(Guid id, CancellationToken ct = default)
         {
-            return Repository.Delete(id);
-        }
+            var getResult = await GetAsync(id, ct);
 
-        protected void DInject()
-        {
-            //if (!Container.IsReady)
-            //    throw new ArgumentNullException("Платформа еще не запустилась. Этот метод можно вызывать после окончания конфигурации платформы.");
-            //var allProps = GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance);
-            //var allowedProps = allProps.Where(x => x.PropertyType.IsInterface /*&& x.DeclaringType == GetType()*/ && x.GetValue(this) == null).ToArray();
-            //var res = allowedProps.ActionAll(x => x.SetValue(this, Container._serviceProvider.GetService(x.PropertyType)));
+            if (!getResult.IsSuccess)
+                return Result<bool>.NotFound();
+
+            return await DeleteAsync(getResult.Value, ct);
         }
     }
 }

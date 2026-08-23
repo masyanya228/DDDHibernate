@@ -2,15 +2,19 @@
 using DDDHibernate.DomainServices.DomainStructure;
 using DDDHibernate.Models.Entities;
 using DDDHibernate.Repositories.RepositoryStructure;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace DDDHibernate.DI
 {
     public class Container
     {
         internal static IServiceProvider _serviceProvider = null;
+        private static IHttpContextAccessor _httpContextAccessor;
 
         public static bool IsReady { get => _serviceProvider is not null; }
+
+        private static IServiceProvider CurrentProvider =>
+            _httpContextAccessor?.HttpContext?.RequestServices
+            ?? _serviceProvider;
 
         /// <summary>
         /// Configure ServiceActivator with full serviceProvider
@@ -19,6 +23,7 @@ namespace DDDHibernate.DI
         public static void Configure(IServiceProvider serviceProvider)
         {
             _serviceProvider = serviceProvider;
+            _httpContextAccessor = serviceProvider.GetService<IHttpContextAccessor>();
         }
 
         /// <summary>
@@ -34,25 +39,20 @@ namespace DDDHibernate.DI
                 .CreateScope();
         }
 
-        public static IServiceProvider GetServiceProvider()
-        {
-            return _serviceProvider;
-        }
-
         public static T Get<T>(string key = null)
         {
             if (key is null)
-                return _serviceProvider.GetService<T>();
+                return CurrentProvider.GetService<T>();
             else
-                return _serviceProvider.GetKeyedService<T>(key);
+                return CurrentProvider.GetKeyedService<T>(key);
         }
 
         public static object Get(Type type, string key = null)
         {
             if (key is null)
-                return _serviceProvider.GetService(type);
+                return CurrentProvider.GetService(type);
             else
-                return _serviceProvider.GetKeyedServices(type, key).First();
+                return CurrentProvider.GetKeyedServices(type, key).First();
         }
 
         public static IRepository<T> GetRepository<T>(string key = null) where T : IEntityBase

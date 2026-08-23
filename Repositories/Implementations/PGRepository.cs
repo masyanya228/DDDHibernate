@@ -1,91 +1,69 @@
 ﻿using DDDHibernate.DI;
 using DDDHibernate.Models.Entities;
-using DDDHibernate.Repositories.Implementations.Postgres;
 using DDDHibernate.Repositories.RepositoryStructure;
-using NHibernate;
+using DDDHibernate.Xtensions;
+using NHibernate.Linq;
 
 namespace DDDHibernate.Repositories.Implementations
 {
     public class PGRepository<T> : RepositoryBase<T> where T : IEntityBase
     {
-        public ISessionFactory SessionFactory { get; set; } = Container.Get<IPGSessionFactory>().SessionFactory;
+        protected readonly IUnitOfWork _uow;
 
-        public PGRepository()
+        public PGRepository(IUnitOfWork uow)
         {
-
+            _uow = uow;
         }
 
-        public override IQueryable<T> GetAll()
+        public override IQueryable<T> GetAll() => _uow.Session.Query<T>().ExcludeDeleted();
+
+        public override IQueryable<T> GetAll(ISpecification<T> spec)
         {
-            var session = SessionFactory.OpenSession();
-            return session.Query<T>();
+            var query = _uow.Session.Query<T>()
+                .Where(spec.Criteria);
+
+            foreach (var include in spec.Includes)
+                query = query.Fetch(include);
+
+            return query;
         }
 
-        public override T Get(Guid id)
+        public override IQueryable<T> GetAllIncludingDeleted() => _uow.Session.Query<T>();
+
+        public override async Task<T> GetAsync(Guid id, CancellationToken ct = default)
         {
-            using (var session = SessionFactory.OpenSession())
+            return await _uow.Session.GetAsync<T>(id, ct);
+        }
+
+        public override async Task<T> InsertAsync(T entity, CancellationToken ct = default)
+        {
+            await _uow.Session.SaveAsync(entity, ct);
+            return entity;
+        }
+
+        public override async Task<T> UpdateAsync(T entity, CancellationToken ct = default)
+        {
+            await _uow.Session.SaveOrUpdateAsync(entity, ct);
+            return entity;
+        }
+
+        public override async Task<bool> DeleteAsync(T entity, CancellationToken ct = default)
+        {
+            if (entity is IDeletableEntity deletable)
             {
-                return session.Get<T>(id);
-            }
-        }
-
-        public override T Insert(T entity)
-        {
-            using (var session = SessionFactory.OpenSession())
-            {
-                using (var trans = session.BeginTransaction())
-                {
-                    session.Save(entity);
-                    trans.Commit();
-                    return entity;
-                }
-            }
-        }
-
-        public override T Update(T entity)
-        {
-            using (var session = SessionFactory.OpenSession())
-            {
-                using (var trans = session.BeginTransaction())
-                {
-                    session.Update(entity);
-                    trans.Commit();
-                    return entity;
-                }
-            }
-        }
-
-        public override bool Delete(T entity)
-        {
-            if (entity is IDeletableEntity persistent)
-            {
-                persistent.IsDeleted = true;
-                persistent.DeletedStamp = DateTime.Now;
-                Update(entity);
+                deletable.IsDeleted = true;
+                deletable.DeletedStamp = DateTime.UtcNow;
+                await UpdateAsync(entity, ct);
                 return true;
             }
-            else
-            {
-                return HardDelete(entity);
-            }
+
+            return await HardDeleteAsync(entity, ct);
         }
 
-        public override bool Delete(Guid id)
+        private async Task<bool> HardDeleteAsync(T entity, CancellationToken ct = default)
         {
-            return Delete(Get(id));
-        }
-
-        private bool HardDelete(T entity)
-        {
-            using (var session = SessionFactory.OpenSession())
-            {
-                using (var trans = session.BeginTransaction())
-                {
-                    session.Delete(entity);
-                    trans.Commit();
-                    return true;
-                }
-            }
+            await _uow.Session.DeleteAsync(entity, ct);
+            return true;
         }
     }
 }
