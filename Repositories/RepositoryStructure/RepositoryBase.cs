@@ -1,4 +1,5 @@
-﻿using DDDHibernate.Models.Entities;
+﻿using DDDHibernate.DI;
+using DDDHibernate.Models.Entities;
 using NHibernate.Linq;
 
 namespace DDDHibernate.Repositories.RepositoryStructure
@@ -6,6 +7,7 @@ namespace DDDHibernate.Repositories.RepositoryStructure
     public abstract class RepositoryBase<T> : IRepository<T>
         where T : IEntityBase
     {
+        public abstract IUnitOfWork UnitOfWork { get; }
         public abstract Task<T> GetAsync(Guid id, CancellationToken ct = default);
         public abstract IQueryable<T> GetAll();
 

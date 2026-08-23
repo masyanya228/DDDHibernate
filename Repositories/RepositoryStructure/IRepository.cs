@@ -1,9 +1,10 @@
-﻿using DDDHibernate.DomainServices.DomainStructure;
+﻿using DDDHibernate.DI;
 
 namespace DDDHibernate.Repositories.RepositoryStructure
 {
     public interface IRepository<T>
     {
+        IUnitOfWork UnitOfWork { get; }
         Task<T> GetAsync(Guid id, CancellationToken ct = default);
         IQueryable<T> GetAll();
         IQueryable<T> GetAll(ISpecification<T> spec);

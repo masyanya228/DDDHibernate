@@ -8,18 +8,19 @@ namespace DDDHibernate.Repositories.Implementations
 {
     public class PGRepository<T> : RepositoryBase<T> where T : IEntityBase
     {
-        protected readonly IUnitOfWork _uow;
+        
+        public override IUnitOfWork UnitOfWork { get; }
 
         public PGRepository(IUnitOfWork uow)
         {
-            _uow = uow;
+            UnitOfWork = uow;
         }
 
-        public override IQueryable<T> GetAll() => _uow.Session.Query<T>().ExcludeDeleted();
+        public override IQueryable<T> GetAll() => UnitOfWork.Session.Query<T>().ExcludeDeleted();
 
         public override IQueryable<T> GetAll(ISpecification<T> spec)
         {
-            var query = _uow.Session.Query<T>()
+            var query = UnitOfWork.Session.Query<T>()
                 .Where(spec.Criteria);
 
             foreach (var include in spec.Includes)
@@ -28,22 +29,22 @@ namespace DDDHibernate.Repositories.Implementations
             return query;
         }
 
-        public override IQueryable<T> GetAllIncludingDeleted() => _uow.Session.Query<T>();
+        public override IQueryable<T> GetAllIncludingDeleted() => UnitOfWork.Session.Query<T>();
 
         public override async Task<T> GetAsync(Guid id, CancellationToken ct = default)
         {
-            return await _uow.Session.GetAsync<T>(id, ct);
+            return await UnitOfWork.Session.GetAsync<T>(id, ct);
         }
 
         public override async Task<T> InsertAsync(T entity, CancellationToken ct = default)
         {
-            await _uow.Session.SaveAsync(entity, ct);
+            await UnitOfWork.Session.SaveAsync(entity, ct);
             return entity;
         }
 
         public override async Task<T> UpdateAsync(T entity, CancellationToken ct = default)
         {
-            await _uow.Session.SaveOrUpdateAsync(entity, ct);
+            await UnitOfWork.Session.SaveOrUpdateAsync(entity, ct);
             return entity;
         }
 
@@ -60,9 +61,9 @@ namespace DDDHibernate.Repositories.Implementations
             return await HardDeleteAsync(entity, ct);
         }
 
-        private async Task<bool> HardDeleteAsync(T entity, CancellationToken ct = default)
+        public async Task<bool> HardDeleteAsync(T entity, CancellationToken ct = default)
         {
-            await _uow.Session.DeleteAsync(entity, ct);
+            await UnitOfWork.Session.DeleteAsync(entity, ct);
             return true;
         }
     }

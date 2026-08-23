@@ -479,7 +479,14 @@ namespace DDDHibernate.Xtensions
         /// <returns></returns>
         public static Type[] GetImplementations(this Type type)
         {
-            Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
+            Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies()
+               .Where(a =>
+               {
+                   var name = a.GetName().Name ?? string.Empty;
+                   return !name.StartsWith("System.", StringComparison.Ordinal)
+                       && !name.StartsWith("Microsoft.", StringComparison.Ordinal);
+               })
+               .ToArray();
             IEnumerable<Type> types = assemblies.SelectMany(s => s.GetTypes()).OrderBy(x => x.Name).ToArray();
 
             var entityMappers = types

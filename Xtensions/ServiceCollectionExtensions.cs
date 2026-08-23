@@ -6,6 +6,7 @@ using DDDHibernate.Repositories.Implementations;
 using DDDHibernate.Repositories.Implementations.Postgres;
 using DDDHibernate.Repositories.RepositoryStructure;
 using NHibernate;
+using Quartz;
 
 namespace DDDHibernate.Xtensions
 {
@@ -17,16 +18,25 @@ namespace DDDHibernate.Xtensions
             string sectionName = "Postgres")
         {
             services.AddHttpContextAccessor();
+            services.AddQuartz(q =>
+            {
+                q.UseMicrosoftDependencyInjectionJobFactory();
+            });
+            services.AddQuartzHostedService(opt =>
+            {
+                opt.WaitForJobsToComplete = true;
+            });
             services.AddSingleton<IPGSessionFactory, PGSessionFactory>();
             services.AddScoped(typeof(IRepository<>), typeof(PGRepository<>));
             services.AddScoped<IUnitOfWork, NHibernateUnitOfWork>();
             services.AddScoped(typeof(IDomainService<>), typeof(DomainServiceBase<>));
             services.AddScoped<AccountRoleService>();
+            services.AddSingleton<JonRegistrator>();
 
             var options = configuration
                 .GetSection(sectionName)
                 .Get<PGConnectionOptions>();
-            services.AddSingleton(options);
+            services.AddSingleton(options??throw new Exception("В файле конфигурации отсутствует секция Postgres"));
 
 
 
@@ -36,6 +46,8 @@ namespace DDDHibernate.Xtensions
         public static void UseDDDHibernate(this WebApplication app)
         {
             Container.Configure(app.Services);
+
+            Container.Get<JonRegistrator>().RegisterAllJobs().GetAwaiter().GetResult();
 
             SeedDefaultDataAsync(app.Services).GetAwaiter().GetResult();
 
